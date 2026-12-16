@@ -1,0 +1,2245 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🌷 Eli's Garden 🦋</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Rivendosje bazë dhe parandalim i scroll-it gjatë ndërveprimit me prekje */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #14532d;
+        }
+
+        /* Kanavaca e plotë e kopshtit */
+        #gardenCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        #gardenCanvas.watering-mode {
+            cursor: grab;
+        }
+
+        #gardenCanvas.watering-mode:active {
+            cursor: grabbing;
+        }
+
+        /* Panele dhe butona kompaktë me efekt xhami */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.56);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+        }
+
+        .glass-pill {
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            transition: all 0.16s ease;
+        }
+
+        .glass-pill:hover {
+            background: rgba(255, 255, 255, 0.22);
+            transform: translateY(-1px);
+        }
+
+        .glass-pill.active {
+            background: rgba(74, 222, 128, 0.28);
+            border-color: rgba(134, 239, 172, 0.88);
+            box-shadow: 0 0 12px rgba(74, 222, 128, 0.35);
+        }
+
+        /* Fshehje e shiritit të scroll-it horizontal */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animacion për mesazhin njoftues */
+        @keyframes toastFade {
+            0% { opacity: 0; transform: translate(-50%, -8px); }
+            15% { opacity: 1; transform: translate(-50%, 0); }
+            85% { opacity: 1; transform: translate(-50%, 0); }
+            100% { opacity: 0; transform: translate(-50%, -8px); }
+        }
+
+        .toast-anim {
+            animation: toastFade 2.2s ease forwards;
+        }
+    </style>
+</head>
+<body>
+    <!-- Kanavaca kryesore -->
+    <canvas id="gardenCanvas"></canvas>
+
+    <!-- Njoftim i butë në ekran -->
+    <div id="toastMessage"
+         class="hidden fixed top-16 left-1/2 z-50 px-3.5 py-1.5 rounded-full text-xs font-medium text-white glass-panel pointer-events-none whitespace-nowrap">
+    </div>
+
+    <!-- Shiriti i sipërm kompakt: Koha e ditës, Shi, Erë, Tinguj, Foto dhe Treguesit -->
+    <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <button type="button" data-tod="morning" class="tod-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌅</span><span>Mëngjes</span>
+            </button>
+            <button type="button" data-tod="day" class="tod-btn glass-pill active px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>☀️</span><span>Ditë</span>
+            </button>
+            <button type="button" data-tod="sunset" class="tod-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌇</span><span>Perëndim</span>
+            </button>
+            <button type="button" data-tod="night" class="tod-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌙</span><span>Natë</span>
+            </button>
+
+            <div class="h-4 w-px bg-white/20 mx-0.5"></div>
+
+            <button type="button" id="rainBtn" class="glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap" title="Shi i lehtë">
+                <span>🌧️</span><span>Shi</span>
+            </button>
+
+            <div class="flex items-center gap-1 px-1.5 text-[11px] text-white/95 whitespace-nowrap">
+                <span>🍃</span>
+                <span id="windLabel" class="text-[10px] text-emerald-200 font-medium">Mesatare</span>
+                <input id="windSlider" type="range" min="0.2" max="2.4" step="0.1" value="1.0" class="w-12 sm:w-16 accent-emerald-400 cursor-pointer" title="Shpejtësia e erës: Qetë / Mesatare / E fortë">
+            </div>
+
+            <div class="h-4 w-px bg-white/20 mx-0.5"></div>
+
+            <button type="button" id="soundBtn" class="glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🔇</span><span>Tinguj</span>
+            </button>
+
+            <button type="button" id="savePhotoBtn" class="glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>📸</span><span>Ruaj Foto</span>
+            </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl px-2.5 py-1 flex items-center gap-2.5 text-[11px] text-white/95 pointer-events-auto ml-auto">
+            <span id="flowerCounter" title="Numri i luleve (maks. 180)">🌸 0</span>
+            <span id="birdCounter" title="Numri i zogjve">🐦 0</span>
+        </div>
+    </header>
+
+    <!-- Shiriti i poshtëm kompakt: Llojet e luleve dhe veglat e kopshtit -->
+    <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <button type="button" data-flower="mix" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-emerald-200 flex items-center gap-1 whitespace-nowrap">
+                <span>✨</span><span>Përzierje</span>
+            </button>
+            <button type="button" data-flower="tulip" class="flower-btn glass-pill active px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌷</span><span>Tulipan</span>
+            </button>
+            <button type="button" data-flower="tulip_white" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🤍</span><span>Tulipan i Bardhë</span>
+            </button>
+            <button type="button" data-flower="tulip_blue" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-sky-200 flex items-center gap-1 whitespace-nowrap">
+                <span>💙</span><span>Tulipan i Kaltër</span>
+            </button>
+            <button type="button" data-flower="sunflower" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌻</span><span>Luledielli</span>
+            </button>
+            <button type="button" data-flower="daisy" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌼</span><span>Margaritë</span>
+            </button>
+            <button type="button" data-flower="rose" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌹</span><span>Trëndafil</span>
+            </button>
+            <button type="button" data-flower="lavender" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>💜</span><span>Livando</span>
+            </button>
+            <button type="button" data-flower="cherry" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🌸</span><span>Qershi</span>
+            </button>
+            <button type="button" data-flower="lily_pink" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-pink-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🌺</span><span>Zambak Rozë</span>
+            </button>
+            <button type="button" data-flower="lily_white" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-white flex items-center gap-1 whitespace-nowrap">
+                <span>🪷</span><span>Zambak i Bardhë</span>
+            </button>
+            <button type="button" data-flower="lily_orange" class="flower-btn glass-pill px-2 py-1 rounded-xl text-[11px] font-medium text-orange-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🧡</span><span>Zambak Portokalli</span>
+            </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <button type="button" id="waterBtn" class="glass-pill px-2.5 py-1 rounded-xl text-[11px] font-medium text-sky-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🚿</span><span>Ujitëse</span>
+            </button>
+            <button type="button" id="addBirdsBtn" class="glass-pill px-2.5 py-1 rounded-xl text-[11px] font-medium text-amber-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🐦</span><span>+ Zogj</span>
+            </button>
+            <button type="button" id="autoPlantBtn" class="glass-pill px-2.5 py-1 rounded-xl text-[11px] font-medium text-emerald-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🌱</span><span>Auto-Mbjellje</span>
+            </button>
+            <button type="button" id="clearBtn" class="glass-pill px-2.5 py-1 rounded-xl text-[11px] font-medium text-rose-200 flex items-center gap-1 whitespace-nowrap">
+                <span>🧹</span><span>Pastro</span>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 1. GJENDJA, ELEMENTET E UI-SË DHE KONSTANTET BOTANIKE (~0.65x SHKALLË)
+            // =========================================================================
+            const canvas = document.getElementById('gardenCanvas');
+            const ctx = canvas.getContext('2d');
+            const toastEl = document.getElementById('toastMessage');
+            const flowerCounterEl = document.getElementById('flowerCounter');
+            const birdCounterEl = document.getElementById('birdCounter');
+
+            const waterBtn = document.getElementById('waterBtn');
+            const addBirdsBtn = document.getElementById('addBirdsBtn');
+            const autoPlantBtn = document.getElementById('autoPlantBtn');
+            const rainBtn = document.getElementById('rainBtn');
+            const windSlider = document.getElementById('windSlider');
+            const windLabel = document.getElementById('windLabel');
+            const soundBtn = document.getElementById('soundBtn');
+            const savePhotoBtn = document.getElementById('savePhotoBtn');
+            const clearBtn = document.getElementById('clearBtn');
+
+            const MAX_FLOWERS = 180;
+            const FLOWER_SIZE_SCALE = 0.65;
+
+            const state = {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                dpr: Math.min(window.devicePixelRatio || 1, 2),
+                horizonY: window.innerHeight * 0.54,
+                timeOfDay: 'day', // 'morning' | 'day' | 'sunset' | 'night'
+                selectedFlower: 'tulip',
+                wateringMode: false,
+                autoPlant: false,
+                isRaining: false,
+                windStrength: 1.0,
+                soundEnabled: false,
+                isPointerDown: false,
+                pointerX: -9999,
+                pointerY: -9999,
+                lastWaterTime: 0,
+                lastAutoPlantTime: 0,
+                lastDragPlantTime: 0,
+                elapsed: 0
+            };
+
+            const PLANTABLE_TYPES = [
+                'tulip',
+                'tulip_white',
+                'tulip_blue',
+                'sunflower',
+                'daisy',
+                'rose',
+                'lavender',
+                'cherry',
+                'lily_pink',
+                'lily_white',
+                'lily_orange'
+            ];
+
+            // Koleksionet e objekteve në kopsht
+            const flowers = [];
+            const butterflies = [];
+            const bees = [];
+            const ladybugs = [];
+            const birds = [];
+            const musicNotes = [];
+            const waterDrops = [];
+            const sparkles = [];
+            const rainDrops = [];
+            const fireflies = [];
+            const clouds = [];
+            const stars = [];
+            const grassTufts = [];
+
+            // Paletat botanike për çdo lloj luleje
+            const FLOWER_PALETTES = {
+                tulip: [
+                    { main: '#e11d48', light: '#fda4af', dark: '#881337' },
+                    { main: '#f97316', light: '#fed7aa', dark: '#9a3412' },
+                    { main: '#d946ef', light: '#f5d0fe', dark: '#86198f' },
+                    { main: '#eab308', light: '#fef08a', dark: '#854d0e' }
+                ],
+                tulip_white: [
+                    { main: '#f8fafc', light: '#ffffff', dark: '#cbd5e1', baseTint: '#dcfce7' }
+                ],
+                tulip_blue: [
+                    { main: '#0284c7', light: '#bae6fd', dark: '#1e3a8a', mid: '#38bdf8' }
+                ],
+                lily_pink: [
+                    { main: '#f472b6', light: '#fbcfe8', dark: '#be185d', speck: '#831843', stamen: '#facc15' }
+                ],
+                lily_white: [
+                    { main: '#ffffff', light: '#f8fafc', dark: '#cbd5e1', speck: '#a16207', stamen: '#f59e0b' }
+                ],
+                lily_orange: [
+                    { main: '#fb923c', light: '#fed7aa', dark: '#c2410c', speck: '#7c2d12', stamen: '#fef08a' }
+                ],
+                sunflower: [
+                    { main: '#eab308', light: '#fef08a', dark: '#a16207', center: '#3f1d0b', ring: '#713f12' },
+                    { main: '#f59e0b', light: '#fde68a', dark: '#92400e', center: '#2c1206', ring: '#78350f' }
+                ],
+                daisy: [
+                    { main: '#ffffff', light: '#f8fafc', dark: '#cbd5e1', center: '#eab308', centerDark: '#a16207' }
+                ],
+                rose: [
+                    { main: '#e11d48', light: '#fda4af', dark: '#881337' },
+                    { main: '#db2777', light: '#fbcfe8', dark: '#831843' },
+                    { main: '#be123c', light: '#fecdd3', dark: '#6b0f26' }
+                ],
+                lavender: [
+                    { main: '#7e22ce', light: '#d8b4fe', dark: '#4c1d95' },
+                    { main: '#6d28d9', light: '#c4b5fd', dark: '#3b0764' }
+                ],
+                cherry: [
+                    { main: '#f9a8d4', light: '#fdf2f8', dark: '#db2777', center: '#be185d', anther: '#facc15' },
+                    { main: '#fbcfe8', light: '#ffffff', dark: '#ec4899', center: '#9d174d', anther: '#fbbf24' }
+                ]
+            };
+
+            const FLOWER_NAMES_SQ = {
+                mix: 'Përzierje Lulesh',
+                tulip: 'Tulipan',
+                tulip_white: 'Tulipan i Bardhë',
+                tulip_blue: 'Tulipan i Kaltër',
+                sunflower: 'Luledielli',
+                daisy: 'Margaritë',
+                rose: 'Trëndafil',
+                lavender: 'Livando',
+                cherry: 'Qershi',
+                lily_pink: 'Zambak Rozë',
+                lily_white: 'Zambak i Bardhë',
+                lily_orange: 'Zambak Portokalli'
+            };
+
+            const BIRD_COLORS = [
+                { body: '#38bdf8', wing: '#0284c7', belly: '#e0f2fe', beak: '#fbbf24' },
+                { body: '#fb7185', wing: '#e11d48', belly: '#ffe4e6', beak: '#f59e0b' },
+                { body: '#facc15', wing: '#eab308', belly: '#fef9c3', beak: '#f97316' },
+                { body: '#a78bfa', wing: '#7c3aed', belly: '#ede9fe', beak: '#fbbf24' },
+                { body: '#4ade80', wing: '#16a34a', belly: '#dcfce7', beak: '#f59e0b' }
+            ];
+
+            // =========================================================================
+            // 2. SISTEMI I TINGUJVE TË NATYRËS (WEB AUDIO API)
+            // =========================================================================
+            const soundEngine = {
+                ctx: null,
+                masterGain: null,
+                ambientTimer: null,
+                chirpTimer: null,
+
+                ensureContext() {
+                    try {
+                        if (!this.ctx) {
+                            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                            if (!AudioCtx) return false;
+                            this.ctx = new AudioCtx();
+                            this.masterGain = this.ctx.createGain();
+                            this.masterGain.gain.value = 0.22;
+                            this.masterGain.connect(this.ctx.destination);
+                        }
+                        if (this.ctx.state === 'suspended') {
+                            this.ctx.resume();
+                        }
+                        return true;
+                    } catch (err) {
+                        return false;
+                    }
+                },
+
+                setEnabled(enabled) {
+                    state.soundEnabled = enabled;
+                    if (enabled) {
+                        if (!this.ensureContext()) {
+                            state.soundEnabled = false;
+                            showToast('Shfletuesi nuk mbështet tingujt Web Audio.');
+                            return;
+                        }
+                        this.startLoops();
+                        this.playGentleChime(587.33, 0.24);
+                    } else {
+                        this.stopLoops();
+                    }
+                },
+
+                startLoops() {
+                    this.stopLoops();
+                    this.ambientTimer = window.setInterval(() => {
+                        if (!state.soundEnabled || !this.ctx || this.ctx.state !== 'running') return;
+                        const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+                        const freq = notes[Math.floor(Math.random() * notes.length)];
+                        this.playGentleChime(freq, 0.45);
+                        if (state.isRaining) {
+                            this.playSoftRainDrop();
+                        }
+                    }, 3400);
+
+                    this.chirpTimer = window.setInterval(() => {
+                        if (!state.soundEnabled || !this.ctx || this.ctx.state !== 'running') return;
+                        if (birds.length > 0 && Math.random() < 0.72) {
+                            this.playBirdChirp();
+                        }
+                    }, 2200);
+                },
+
+                stopLoops() {
+                    if (this.ambientTimer) {
+                        clearInterval(this.ambientTimer);
+                        this.ambientTimer = null;
+                    }
+                    if (this.chirpTimer) {
+                        clearInterval(this.chirpTimer);
+                        this.chirpTimer = null;
+                    }
+                },
+
+                playGentleChime(freq, duration = 0.25) {
+                    if (!state.soundEnabled || !this.ensureContext()) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+
+                        gain.gain.setValueAtTime(0.0001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.04);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(now);
+                        osc.stop(now + duration + 0.02);
+                    } catch (err) {}
+                },
+
+                playSoftRainDrop() {
+                    if (!state.soundEnabled || !this.ensureContext()) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        const startFreq = 900 + Math.random() * 600;
+                        osc.frequency.setValueAtTime(startFreq, now);
+                        osc.frequency.exponentialRampToValueAtTime(startFreq * 0.65, now + 0.07);
+
+                        gain.gain.setValueAtTime(0.0001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.03, now + 0.01);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(now);
+                        osc.stop(now + 0.08);
+                    } catch (err) {}
+                },
+
+                playPlantPop() {
+                    if (!state.soundEnabled || !this.ensureContext()) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(320 + Math.random() * 140, now);
+                        osc.frequency.exponentialRampToValueAtTime(640 + Math.random() * 160, now + 0.11);
+
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.11, now + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(now);
+                        osc.stop(now + 0.14);
+                    } catch (err) {}
+                },
+
+                playBirdChirp() {
+                    if (!state.soundEnabled || !this.ensureContext()) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const baseFreq = 1850 + Math.random() * 1100;
+                        const chirps = Math.random() < 0.5 ? 2 : 1;
+
+                        for (let i = 0; i < chirps; i++) {
+                            const start = now + i * 0.11;
+                            const osc = this.ctx.createOscillator();
+                            const gain = this.ctx.createGain();
+                            osc.type = 'sine';
+                            osc.frequency.setValueAtTime(baseFreq, start);
+                            osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.22 + Math.random() * 0.15), start + 0.045);
+                            osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, start + 0.09);
+
+                            gain.gain.setValueAtTime(0.0001, start);
+                            gain.gain.exponentialRampToValueAtTime(0.075, start + 0.015);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.095);
+
+                            osc.connect(gain);
+                            gain.connect(this.masterGain);
+                            osc.start(start);
+                            osc.stop(start + 0.1);
+                        }
+                    } catch (err) {}
+                }
+            };
+
+            // =========================================================================
+            // 3. FUNKSIONET NDIHMËSE DHE PËRSHTATJA E KANAVACËS
+            // =========================================================================
+            let toastTimeout = null;
+            function showToast(message) {
+                if (!toastEl) return;
+                toastEl.textContent = message;
+                toastEl.classList.remove('hidden', 'toast-anim');
+                void toastEl.offsetWidth;
+                toastEl.classList.add('toast-anim');
+                if (toastTimeout) clearTimeout(toastTimeout);
+                toastTimeout = window.setTimeout(() => {
+                    toastEl.classList.add('hidden');
+                }, 2200);
+            }
+
+            function updateCounters() {
+                flowerCounterEl.textContent = `🌸 ${flowers.length}/${MAX_FLOWERS}`;
+                birdCounterEl.textContent = `🐦 ${birds.length}`;
+            }
+
+            function updateWindLabel(val) {
+                if (!windLabel) return;
+                if (val < 0.75) {
+                    windLabel.textContent = 'Qetë';
+                } else if (val <= 1.55) {
+                    windLabel.textContent = 'Mesatare';
+                } else {
+                    windLabel.textContent = 'E fortë';
+                }
+            }
+
+            function resolveFlowerType(choice) {
+                if (choice === 'mix') {
+                    return PLANTABLE_TYPES[Math.floor(Math.random() * PLANTABLE_TYPES.length)];
+                }
+                return FLOWER_PALETTES[choice] ? choice : 'tulip';
+            }
+
+            function isLilyType(type) {
+                return type === 'lily_pink' || type === 'lily_white' || type === 'lily_orange';
+            }
+
+            function resizeCanvas() {
+                const prevW = Math.max(state.width, 1);
+                const prevH = Math.max(state.height, 1);
+
+                state.width = window.innerWidth;
+                state.height = window.innerHeight;
+                state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+                state.horizonY = state.height * 0.52;
+
+                canvas.width = Math.floor(state.width * state.dpr);
+                canvas.height = Math.floor(state.height * state.dpr);
+                ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+                const scaleX = state.width / prevW;
+                const scaleY = state.height / prevH;
+
+                for (let i = 0; i < flowers.length; i++) {
+                    const f = flowers[i];
+                    f.x = Math.min(Math.max(f.x * scaleX, 16), state.width - 16);
+                    const minGround = state.horizonY + 12;
+                    const maxGround = state.height - 16;
+                    f.y = Math.min(Math.max(f.y * scaleY, minGround), Math.max(minGround + 8, maxGround));
+                }
+
+                for (let i = 0; i < birds.length; i++) {
+                    const b = birds[i];
+                    b.x = Math.min(Math.max(b.x * scaleX, 20), state.width - 20);
+                    b.y = Math.min(Math.max(b.y * scaleY, 55), state.height - 36);
+                }
+
+                rebuildEnvironmentDecor();
+            }
+
+            function rebuildEnvironmentDecor() {
+                stars.length = 0;
+                const starCount = Math.floor((state.width * state.height) / 10000) + 40;
+                for (let i = 0; i < starCount; i++) {
+                    stars.push({
+                        x: Math.random() * state.width,
+                        y: Math.random() * state.horizonY * 0.92,
+                        r: 0.7 + Math.random() * 1.7,
+                        phase: Math.random() * Math.PI * 2,
+                        speed: 1.5 + Math.random() * 2.5
+                    });
+                }
+
+                clouds.length = 0;
+                const cloudCount = Math.max(3, Math.floor(state.width / 340));
+                for (let i = 0; i < cloudCount; i++) {
+                    clouds.push({
+                        x: (state.width / cloudCount) * i + Math.random() * 120,
+                        y: state.horizonY * (0.28 + Math.random() * 0.34),
+                        scale: 0.6 + Math.random() * 0.55,
+                        speed: 6 + Math.random() * 8
+                    });
+                }
+
+                grassTufts.length = 0;
+                const tuftCount = Math.floor(state.width / 16);
+                for (let i = 0; i < tuftCount; i++) {
+                    grassTufts.push({
+                        x: Math.random() * state.width,
+                        y: state.horizonY + 6 + Math.random() * (state.height - state.horizonY - 10),
+                        blades: 3 + Math.floor(Math.random() * 3),
+                        height: 6 + Math.random() * 9,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+
+                fireflies.length = 0;
+                const ffCount = Math.max(12, Math.floor(state.width / 80));
+                for (let i = 0; i < ffCount; i++) {
+                    fireflies.push({
+                        x: Math.random() * state.width,
+                        y: state.horizonY * 0.42 + Math.random() * (state.height * 0.5),
+                        vx: (Math.random() - 0.5) * 18,
+                        vy: (Math.random() - 0.5) * 14,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // =========================================================================
+            // 4. KRIJIMI I LULEVE (~0.65x), GJALLESAVE DHE ZOGJVE
+            // =========================================================================
+            function createFlower(x, y, choice = state.selectedFlower) {
+                const minGround = state.horizonY + 12;
+                const maxGround = state.height - 16;
+                if (y < minGround || y > maxGround) return null;
+
+                const actualType = resolveFlowerType(choice);
+                const paletteList = FLOWER_PALETTES[actualType] || FLOWER_PALETTES.tulip;
+                const palette = paletteList[Math.floor(Math.random() * paletteList.length)];
+
+                const isLily = isLilyType(actualType);
+                const isTulip = actualType === 'tulip' || actualType === 'tulip_white' || actualType === 'tulip_blue';
+
+                // Përmasa bazë me kërcell më të hollë dhe të shkallëzuar ~0.65x
+                const baseHeight = (actualType === 'sunflower'
+                    ? 66 + Math.random() * 32
+                    : isLily
+                        ? 54 + Math.random() * 24
+                        : actualType === 'lavender'
+                            ? 52 + Math.random() * 22
+                            : isTulip
+                                ? 46 + Math.random() * 22
+                                : 40 + Math.random() * 24) * FLOWER_SIZE_SCALE;
+
+                const flower = {
+                    x,
+                    y,
+                    type: actualType,
+                    palette,
+                    stemHeight: baseHeight,
+                    targetScale: FLOWER_SIZE_SCALE,
+                    scale: 0.12,
+                    swayPhase: Math.random() * Math.PI * 2,
+                    swayFactor: 0.7 + Math.random() * 0.7,
+                    wateredBoost: 0,
+                    seed: Math.random() * 100
+                };
+
+                flowers.push(flower);
+                if (flowers.length > MAX_FLOWERS) {
+                    flowers.shift();
+                }
+
+                spawnSparkles(x, y - baseHeight * 0.7, 6, palette.light);
+                updateCounters();
+                return flower;
+            }
+
+            function spawnSparkles(x, y, count = 7, color = '#fef08a') {
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+                    const speed = 22 + Math.random() * 55;
+                    sparkles.push({
+                        x,
+                        y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 18,
+                        life: 0.55 + Math.random() * 0.3,
+                        maxLife: 0.85,
+                        size: 1.8 + Math.random() * 2.0,
+                        color
+                    });
+                }
+            }
+
+            function spawnWaterDrop(x, y) {
+                waterDrops.push({
+                    x: x + (Math.random() - 0.5) * 32,
+                    y: y - 24 + (Math.random() - 0.5) * 12,
+                    vx: -16 + (Math.random() - 0.5) * 18,
+                    vy: 140 + Math.random() * 80,
+                    alpha: 0.9
+                });
+            }
+
+            function applyWaterNear(x, y, radius = 64) {
+                let wateredAny = false;
+                const maxWateredScale = FLOWER_SIZE_SCALE * 1.45;
+                for (let i = 0; i < flowers.length; i++) {
+                    const f = flowers[i];
+                    const topY = f.y - f.stemHeight * f.scale;
+                    const dist = Math.min(
+                        Math.hypot(f.x - x, f.y - y),
+                        Math.hypot(f.x - x, topY - y)
+                    );
+                    if (dist <= radius) {
+                        f.targetScale = Math.min(maxWateredScale, f.targetScale + 0.022);
+                        f.wateredBoost = Math.min(1.5, f.wateredBoost + 0.25);
+                        wateredAny = true;
+                        if (Math.random() < 0.25) {
+                            spawnSparkles(f.x, topY, 3, '#7dd3fc');
+                        }
+                    }
+                }
+
+                if (wateredAny && butterflies.length < 12 && Math.random() < 0.09) {
+                    createButterfly();
+                }
+            }
+
+            function createButterfly() {
+                const colors = [
+                    { wing: '#f472b6', edge: '#be185d' },
+                    { wing: '#60a5fa', edge: '#1d4ed8' },
+                    { wing: '#fb923c', edge: '#c2410c' },
+                    { wing: '#c084fc', edge: '#7e22ce' }
+                ];
+                const col = colors[Math.floor(Math.random() * colors.length)];
+                butterflies.push({
+                    x: Math.random() * state.width,
+                    y: state.horizonY * 0.4 + Math.random() * (state.height * 0.45),
+                    vx: (Math.random() - 0.5) * 60,
+                    vy: (Math.random() - 0.5) * 35,
+                    wingPhase: Math.random() * Math.PI * 2,
+                    color: col,
+                    landedTimer: 0,
+                    targetFlower: null
+                });
+            }
+
+            function createBee() {
+                bees.push({
+                    x: Math.random() * state.width,
+                    y: state.horizonY * 0.5 + Math.random() * (state.height * 0.4),
+                    angle: Math.random() * Math.PI * 2,
+                    speed: 55 + Math.random() * 35,
+                    wobblePhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            function createLadybug() {
+                ladybugs.push({
+                    x: Math.random() * state.width,
+                    y: state.horizonY + 18 + Math.random() * Math.max(16, state.height - state.horizonY - 30),
+                    vx: (Math.random() - 0.5) * 16,
+                    vy: (Math.random() - 0.5) * 10,
+                    turnTimer: 1 + Math.random() * 2.5
+                });
+            }
+
+            function createBird(x, y) {
+                const col = BIRD_COLORS[Math.floor(Math.random() * BIRD_COLORS.length)];
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                const startX = typeof x === 'number' ? x : (dir > 0 ? -30 : state.width + 30);
+                const startY = typeof y === 'number' ? y : (75 + Math.random() * Math.max(35, state.horizonY * 0.55));
+
+                birds.push({
+                    x: startX,
+                    y: startY,
+                    vx: dir * (72 + Math.random() * 48),
+                    vy: (Math.random() - 0.5) * 22,
+                    dir,
+                    wingPhase: Math.random() * Math.PI * 2,
+                    scale: 0.82 + Math.random() * 0.3,
+                    color: col,
+                    state: 'flying', // 'flying' | 'perched'
+                    perchTimer: 0,
+                    noteTimer: 0.6 + Math.random() * 1.4
+                });
+                updateCounters();
+            }
+
+            function addBirdFlock(count = 4) {
+                const baseY = 75 + Math.random() * Math.max(25, state.horizonY * 0.45);
+                for (let i = 0; i < count; i++) {
+                    createBird(
+                        Math.random() * state.width,
+                        baseY + (Math.random() - 0.5) * 48
+                    );
+                }
+                spawnSparkles(state.width * 0.5, baseY, 10, '#bae6fd');
+                showToast(`U shtuan ${count} zogj në qiell! 🐦`);
+            }
+
+            function spawnMusicNote(x, y) {
+                const symbols = ['♪', '♫'];
+                musicNotes.push({
+                    x,
+                    y: y - 10,
+                    vy: -26 - Math.random() * 14,
+                    drift: (Math.random() - 0.5) * 20,
+                    life: 1.4,
+                    maxLife: 1.4,
+                    symbol: symbols[Math.floor(Math.random() * symbols.length)],
+                    color: Math.random() < 0.5 ? '#fef08a' : '#bae6fd'
+                });
+            }
+
+            function seedInitialGarden() {
+                flowers.length = 0;
+                butterflies.length = 0;
+                bees.length = 0;
+                ladybugs.length = 0;
+                birds.length = 0;
+                musicNotes.length = 0;
+
+                // Dendësi më e lartë dhe hapësirë më e ngushtë natyrore për lëndinën e gjerë
+                const initialCount = Math.min(72, Math.max(36, Math.floor((state.width * (state.height - state.horizonY)) / 4200)));
+                for (let i = 0; i < initialCount; i++) {
+                    const fx = 22 + Math.random() * Math.max(24, state.width - 44);
+                    const fy = state.horizonY + 14 + Math.random() * Math.max(18, state.height - state.horizonY - 28);
+                    const fType = PLANTABLE_TYPES[i % PLANTABLE_TYPES.length];
+                    const f = createFlower(fx, fy, fType);
+                    if (f) f.scale = FLOWER_SIZE_SCALE;
+                }
+
+                for (let i = 0; i < 5; i++) createButterfly();
+                for (let i = 0; i < 3; i++) createBee();
+                for (let i = 0; i < 5; i++) createLadybug();
+                for (let i = 0; i < 4; i++) createBird(80 + i * 140, 82 + (i % 2) * 28);
+
+                updateCounters();
+            }
+
+            // =========================================================================
+            // 5. PËRDITËSIMI I FIZIKËS DHE ANIMACIONIT
+            // =========================================================================
+            function updateSimulation(dt) {
+                state.elapsed += dt;
+
+                if (state.autoPlant) {
+                    state.lastAutoPlantTime += dt;
+                    if (state.lastAutoPlantTime >= 0.75) {
+                        state.lastAutoPlantTime = 0;
+                        const rx = 20 + Math.random() * Math.max(24, state.width - 40);
+                        const ry = state.horizonY + 14 + Math.random() * Math.max(18, state.height - state.horizonY - 26);
+                        createFlower(rx, ry, state.selectedFlower);
+                    }
+                }
+
+                if (state.wateringMode && state.isPointerDown) {
+                    state.lastWaterTime += dt;
+                    if (state.lastWaterTime >= 0.045) {
+                        state.lastWaterTime = 0;
+                        spawnWaterDrop(state.pointerX, state.pointerY);
+                        applyWaterNear(state.pointerX, state.pointerY, 64);
+                    }
+                }
+
+                for (let i = 0; i < clouds.length; i++) {
+                    const c = clouds[i];
+                    c.x += (c.speed + state.windStrength * 6) * dt;
+                    if (c.x - 120 > state.width) {
+                        c.x = -120;
+                    }
+                }
+
+                for (let i = 0; i < flowers.length; i++) {
+                    const f = flowers[i];
+                    if (f.scale < f.targetScale) {
+                        f.scale = Math.min(f.targetScale, f.scale + dt * 2.2);
+                    }
+                    if (f.wateredBoost > 0) {
+                        f.wateredBoost = Math.max(0, f.wateredBoost - dt * 0.35);
+                    }
+                    f.swayPhase += dt * (1.8 + state.windStrength * 1.4) * f.swayFactor;
+                }
+
+                for (let i = waterDrops.length - 1; i >= 0; i--) {
+                    const d = waterDrops[i];
+                    d.x += d.vx * dt;
+                    d.y += d.vy * dt;
+                    d.vy += 260 * dt;
+                    d.alpha -= dt * 1.1;
+                    if (d.alpha <= 0 || d.y > state.height) {
+                        waterDrops.splice(i, 1);
+                    }
+                }
+
+                for (let i = sparkles.length - 1; i >= 0; i--) {
+                    const s = sparkles[i];
+                    s.x += s.vx * dt;
+                    s.y += s.vy * dt;
+                    s.life -= dt;
+                    if (s.life <= 0) {
+                        sparkles.splice(i, 1);
+                    }
+                }
+
+                if (state.isRaining) {
+                    const dropsToAdd = Math.max(2, Math.floor(state.width / 250));
+                    for (let i = 0; i < dropsToAdd; i++) {
+                        rainDrops.push({
+                            x: Math.random() * (state.width + 120),
+                            y: -15,
+                            vx: -45 - state.windStrength * 35,
+                            vy: 420 + Math.random() * 140,
+                            len: 10 + Math.random() * 8
+                        });
+                    }
+                    if (Math.random() < 0.09 && flowers.length > 0) {
+                        const rf = flowers[Math.floor(Math.random() * flowers.length)];
+                        rf.targetScale = Math.min(FLOWER_SIZE_SCALE * 1.42, rf.targetScale + 0.003);
+                    }
+                }
+
+                for (let i = rainDrops.length - 1; i >= 0; i--) {
+                    const r = rainDrops[i];
+                    r.x += r.vx * dt;
+                    r.y += r.vy * dt;
+                    if (r.y > state.height) {
+                        rainDrops.splice(i, 1);
+                    }
+                }
+
+                if (state.timeOfDay === 'night') {
+                    for (let i = 0; i < fireflies.length; i++) {
+                        const ff = fireflies[i];
+                        ff.phase += dt * 3.2;
+                        ff.vx += (Math.random() - 0.5) * 28 * dt;
+                        ff.vy += (Math.random() - 0.5) * 22 * dt;
+                        ff.vx = Math.max(-24, Math.min(24, ff.vx));
+                        ff.vy = Math.max(-18, Math.min(18, ff.vy));
+                        ff.x += ff.vx * dt;
+                        ff.y += ff.vy * dt;
+
+                        if (ff.x < 10) ff.x = state.width - 10;
+                        if (ff.x > state.width - 10) ff.x = 10;
+                        if (ff.y < state.horizonY * 0.35) ff.y = state.horizonY * 0.35;
+                        if (ff.y > state.height - 15) ff.y = state.height - 15;
+                    }
+                }
+
+                for (let i = 0; i < butterflies.length; i++) {
+                    const b = butterflies[i];
+                    b.wingPhase += dt * 16;
+
+                    if (b.landedTimer > 0) {
+                        b.landedTimer -= dt;
+                        continue;
+                    }
+
+                    if (!b.targetFlower && flowers.length > 0 && Math.random() < 0.009) {
+                        b.targetFlower = flowers[Math.floor(Math.random() * flowers.length)];
+                    }
+
+                    if (b.targetFlower && flowers.includes(b.targetFlower)) {
+                        const destX = b.targetFlower.x;
+                        const destY = b.targetFlower.y - b.targetFlower.stemHeight * b.targetFlower.scale - 5;
+                        const dx = destX - b.x;
+                        const dy = destY - b.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < 9) {
+                            b.landedTimer = 1.5 + Math.random() * 2.0;
+                            b.targetFlower = null;
+                        } else {
+                            b.vx = (dx / dist) * 58;
+                            b.vy = (dy / dist) * 58;
+                        }
+                    } else {
+                        b.targetFlower = null;
+                        b.vx += (Math.random() - 0.5) * 90 * dt;
+                        b.vy += (Math.random() - 0.5) * 70 * dt;
+                        b.vx = Math.max(-68, Math.min(68, b.vx));
+                        b.vy = Math.max(-42, Math.min(42, b.vy));
+                    }
+
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+
+                    if (b.x < 16) { b.x = 16; b.vx = Math.abs(b.vx); }
+                    if (b.x > state.width - 16) { b.x = state.width - 16; b.vx = -Math.abs(b.vx); }
+                    if (b.y < 56) { b.y = 56; b.vy = Math.abs(b.vy); }
+                    if (b.y > state.height - 25) { b.y = state.height - 25; b.vy = -Math.abs(b.vy); }
+                }
+
+                for (let i = 0; i < bees.length; i++) {
+                    const bee = bees[i];
+                    bee.wobblePhase += dt * 28;
+                    bee.angle += (Math.random() - 0.5) * 3.4 * dt;
+                    bee.x += Math.cos(bee.angle) * bee.speed * dt;
+                    bee.y += (Math.sin(bee.angle) * bee.speed + Math.sin(bee.wobblePhase) * 18) * dt;
+
+                    if (bee.x < 15) { bee.x = 15; bee.angle = 0; }
+                    if (bee.x > state.width - 15) { bee.x = state.width - 15; bee.angle = Math.PI; }
+                    if (bee.y < 60) { bee.y = 60; bee.angle = Math.PI * 0.5; }
+                    if (bee.y > state.height - 25) { bee.y = state.height - 25; bee.angle = -Math.PI * 0.5; }
+                }
+
+                for (let i = 0; i < ladybugs.length; i++) {
+                    const lb = ladybugs[i];
+                    lb.turnTimer -= dt;
+                    if (lb.turnTimer <= 0) {
+                        lb.turnTimer = 1.2 + Math.random() * 2.5;
+                        const ang = Math.random() * Math.PI * 2;
+                        const spd = 8 + Math.random() * 12;
+                        lb.vx = Math.cos(ang) * spd;
+                        lb.vy = Math.sin(ang) * spd * 0.65;
+                    }
+                    lb.x += lb.vx * dt;
+                    lb.y += lb.vy * dt;
+
+                    const minY = state.horizonY + 14;
+                    const maxY = state.height - 14;
+                    if (lb.x < 12) { lb.x = 12; lb.vx = Math.abs(lb.vx); }
+                    if (lb.x > state.width - 12) { lb.x = state.width - 12; lb.vx = -Math.abs(lb.vx); }
+                    if (lb.y < minY) { lb.y = minY; lb.vy = Math.abs(lb.vy); }
+                    if (lb.y > maxY) { lb.y = maxY; lb.vy = -Math.abs(lb.vy); }
+                }
+
+                for (let i = 0; i < birds.length; i++) {
+                    const bird = birds[i];
+                    bird.wingPhase += dt * (bird.state === 'flying' ? 15 : 4);
+                    bird.noteTimer -= dt;
+
+                    // Zogjtë ngrihen në fluturim kur kursori i afrohet
+                    if (state.pointerX > -500 && state.pointerY > -500) {
+                        const distPointer = Math.hypot(bird.x - state.pointerX, bird.y - state.pointerY);
+                        if (distPointer < 75) {
+                            bird.state = 'flying';
+                            bird.vy = -68;
+                            bird.vx = bird.dir * 105;
+                        }
+                    }
+
+                    if (bird.state === 'perched') {
+                        bird.perchTimer -= dt;
+                        if (bird.noteTimer <= 0) {
+                            bird.noteTimer = 1.3 + Math.random() * 1.4;
+                            spawnMusicNote(bird.x, bird.y);
+                            if (state.soundEnabled && Math.random() < 0.45) {
+                                soundEngine.playBirdChirp();
+                            }
+                        }
+                        if (bird.perchTimer <= 0) {
+                            bird.state = 'flying';
+                            bird.vx = bird.dir * (75 + Math.random() * 40);
+                            bird.vy = -35 - Math.random() * 25;
+                        }
+                    } else {
+                        bird.x += bird.vx * dt;
+                        bird.y += (bird.vy + Math.sin(state.elapsed * 3.2 + i) * 14) * dt;
+
+                        if (bird.noteTimer <= 0) {
+                            bird.noteTimer = 2.0 + Math.random() * 2.2;
+                            if (Math.random() < 0.55) {
+                                spawnMusicNote(bird.x, bird.y);
+                            }
+                        }
+
+                        // Ulje e rastësishme mbi lule të larta
+                        if (flowers.length > 0 && Math.random() < 0.0035) {
+                            const tallFlowers = flowers.filter((fl) => fl.stemHeight * fl.scale > 34);
+                            if (tallFlowers.length > 0) {
+                                const target = tallFlowers[Math.floor(Math.random() * tallFlowers.length)];
+                                const perchX = target.x;
+                                const perchY = target.y - target.stemHeight * target.scale - 8;
+                                if (Math.hypot(bird.x - perchX, bird.y - perchY) < 130) {
+                                    bird.x = perchX;
+                                    bird.y = perchY;
+                                    bird.state = 'perched';
+                                    bird.perchTimer = 2.2 + Math.random() * 2.5;
+                                    spawnMusicNote(bird.x, bird.y);
+                                }
+                            }
+                        }
+
+                        if (bird.x < -45) {
+                            bird.dir = 1;
+                            bird.vx = Math.abs(bird.vx);
+                            bird.x = -35;
+                        } else if (bird.x > state.width + 45) {
+                            bird.dir = -1;
+                            bird.vx = -Math.abs(bird.vx);
+                            bird.x = state.width + 35;
+                        }
+
+                        if (bird.y < 58) {
+                            bird.y = 58;
+                            bird.vy = Math.abs(bird.vy);
+                        } else if (bird.y > state.height - 34) {
+                            bird.y = state.height - 34;
+                            bird.vy = -Math.abs(bird.vy);
+                        }
+                    }
+                }
+
+                for (let i = musicNotes.length - 1; i >= 0; i--) {
+                    const n = musicNotes[i];
+                    n.x += Math.sin(state.elapsed * 4 + i) * n.drift * dt;
+                    n.y += n.vy * dt;
+                    n.life -= dt;
+                    if (n.life <= 0) {
+                        musicNotes.splice(i, 1);
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 6. VIZATIMI I SKENËS, MBISHKRIMIT "ELI'S GARDEN" DHE LULEVE BOTANIKE
+            // =========================================================================
+            function getSkyColors() {
+                switch (state.timeOfDay) {
+                    case 'morning':
+                        return { top: '#38bdf8', mid: '#bae6fd', bottom: '#fde68a', sunX: state.width * 0.2, sunY: state.horizonY * 0.58, sunColor: '#fef08a' };
+                    case 'sunset':
+                        return { top: '#312e81', mid: '#db2777', bottom: '#fb923c', sunX: state.width * 0.82, sunY: state.horizonY * 0.68, sunColor: '#fdba74' };
+                    case 'night':
+                        return { top: '#020617', mid: '#0f172a', bottom: '#1e293b', sunX: state.width * 0.78, sunY: state.horizonY * 0.32, sunColor: '#f8fafc' };
+                    case 'day':
+                    default:
+                        return { top: '#0284c7', mid: '#7dd3fc', bottom: '#e0f2fe', sunX: state.width * 0.8, sunY: state.horizonY * 0.3, sunColor: '#fef08a' };
+                }
+            }
+
+            // Vizaton titullin lundrues "Eli's Garden" në qiell me ngjyrë të vetme #FFFDF7 dhe pa sfond
+            function drawFloatingSkyTitle() {
+                const floatY = Math.sin(state.elapsed * 1.45) * 4.5;
+                const centerX = state.width * 0.5;
+                const baseY = Math.max(95, state.horizonY * 0.35) + floatY;
+                const fontSize = Math.max(22, Math.min(36, state.width * 0.036));
+
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+
+                // Hije e butë që përshtatet natyrshëm në Mëngjes, Ditë, Perëndim dhe Natë
+                ctx.shadowColor = state.timeOfDay === 'night'
+                    ? 'rgba(255, 253, 247, 0.38)'
+                    : 'rgba(15, 23, 42, 0.35)';
+                ctx.shadowBlur = state.timeOfDay === 'night' ? 14 : 10;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = state.timeOfDay === 'night' ? 0 : 2;
+
+                ctx.fillStyle = '#ADF2FB';
+                ctx.fillText("🌷Eli's Garden🦋", centerX, baseY);
+                ctx.restore();
+            }
+
+            function drawScene() {
+                const sky = getSkyColors();
+
+                // Qielli
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, state.horizonY);
+                skyGrad.addColorStop(0, sky.top);
+                skyGrad.addColorStop(0.58, sky.mid);
+                skyGrad.addColorStop(1, sky.bottom);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, state.width, state.horizonY + 4);
+
+                // Yjet gjatë natës
+                if (state.timeOfDay === 'night') {
+                    for (let i = 0; i < stars.length; i++) {
+                        const st = stars[i];
+                        const alpha = 0.35 + 0.65 * Math.abs(Math.sin(state.elapsed * st.speed + st.phase));
+                        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+                        ctx.beginPath();
+                        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Dielli ose Hëna
+                ctx.save();
+                ctx.fillStyle = sky.sunColor;
+                ctx.shadowColor = sky.sunColor;
+                ctx.shadowBlur = state.timeOfDay === 'night' ? 18 : 32;
+                ctx.beginPath();
+                ctx.arc(sky.sunX, sky.sunY, state.timeOfDay === 'night' ? 22 : 30, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // Mbishkrimi lundrues në qiell pa sfond
+                drawFloatingSkyTitle();
+
+                // Retë
+                for (let i = 0; i < clouds.length; i++) {
+                    const c = clouds[i];
+                    ctx.save();
+                    ctx.translate(c.x, c.y);
+                    ctx.scale(c.scale, c.scale);
+                    ctx.fillStyle = state.timeOfDay === 'night'
+                        ? 'rgba(148, 163, 184, 0.24)'
+                        : state.timeOfDay === 'sunset'
+                            ? 'rgba(254, 215, 170, 0.72)'
+                            : 'rgba(255, 255, 255, 0.82)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+                    ctx.arc(20, -6, 26, 0, Math.PI * 2);
+                    ctx.arc(44, 0, 20, 0, Math.PI * 2);
+                    ctx.arc(22, 8, 22, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Kodrat e largëta në horizont
+                ctx.fillStyle = state.timeOfDay === 'night' ? '#0f291e' : '#22c55e';
+                ctx.beginPath();
+                ctx.moveTo(0, state.horizonY + 8);
+                ctx.quadraticCurveTo(state.width * 0.28, state.horizonY - 24, state.width * 0.56, state.horizonY + 4);
+                ctx.quadraticCurveTo(state.width * 0.82, state.horizonY - 18, state.width, state.horizonY + 6);
+                ctx.lineTo(state.width, state.horizonY + 24);
+                ctx.lineTo(0, state.horizonY + 24);
+                ctx.closePath();
+                ctx.fill();
+
+                // Lëndina e gjerë e gjelbër
+                const grassGrad = ctx.createLinearGradient(0, state.horizonY, 0, state.height);
+                if (state.timeOfDay === 'night') {
+                    grassGrad.addColorStop(0, '#14532d');
+                    grassGrad.addColorStop(1, '#052e16');
+                } else {
+                    grassGrad.addColorStop(0, '#4ade80');
+                    grassGrad.addColorStop(0.45, '#22c55e');
+                    grassGrad.addColorStop(1, '#15803d');
+                }
+                ctx.fillStyle = grassGrad;
+                ctx.fillRect(0, state.horizonY, state.width, state.height - state.horizonY);
+
+                // Tufa bari që lëkunden në erë
+                for (let i = 0; i < grassTufts.length; i++) {
+                    const g = grassTufts[i];
+                    const sway = Math.sin(state.elapsed * (1.6 + state.windStrength) + g.phase) * (2.2 + state.windStrength * 3.2);
+                    ctx.strokeStyle = state.timeOfDay === 'night' ? 'rgba(74, 222, 128, 0.25)' : 'rgba(20, 83, 45, 0.34)';
+                    ctx.lineWidth = 1.25;
+                    for (let b = 0; b < g.blades; b++) {
+                        const offset = (b - (g.blades - 1) / 2) * 2.8;
+                        ctx.beginPath();
+                        ctx.moveTo(g.x + offset, g.y);
+                        ctx.quadraticCurveTo(g.x + offset + sway * 0.5, g.y - g.height * 0.6, g.x + offset + sway, g.y - g.height);
+                        ctx.stroke();
+                    }
+                }
+
+                // Renditja e luleve sipas Y për thellësi
+                const sortedFlowers = flowers.slice().sort((a, b) => a.y - b.y);
+                for (let i = 0; i < sortedFlowers.length; i++) {
+                    drawFlower(sortedFlowers[i]);
+                }
+
+                for (let i = 0; i < ladybugs.length; i++) {
+                    drawLadybug(ladybugs[i]);
+                }
+
+                for (let i = 0; i < bees.length; i++) {
+                    drawBee(bees[i]);
+                }
+
+                for (let i = 0; i < butterflies.length; i++) {
+                    drawButterfly(butterflies[i]);
+                }
+
+                for (let i = 0; i < birds.length; i++) {
+                    drawBird(birds[i]);
+                }
+
+                // Notat muzikore ♪ ♫
+                for (let i = 0; i < musicNotes.length; i++) {
+                    const n = musicNotes[i];
+                    const alpha = Math.max(0, n.life / n.maxLife);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.font = 'bold 15px Inter, sans-serif';
+                    ctx.fillStyle = n.color;
+                    ctx.fillText(n.symbol, n.x, n.y);
+                    ctx.restore();
+                }
+
+                // Pikat e ujit nga ujitësja magjike
+                for (let i = 0; i < waterDrops.length; i++) {
+                    const d = waterDrops[i];
+                    ctx.fillStyle = `rgba(125, 211, 252, ${Math.max(0, d.alpha).toFixed(2)})`;
+                    ctx.beginPath();
+                    ctx.arc(d.x, d.y, 2.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Shkëndijat
+                for (let i = 0; i < sparkles.length; i++) {
+                    const s = sparkles[i];
+                    const alpha = Math.max(0, s.life / s.maxLife);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = s.color;
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Xixëllonjat natën
+                if (state.timeOfDay === 'night') {
+                    for (let i = 0; i < fireflies.length; i++) {
+                        const ff = fireflies[i];
+                        const glow = 0.25 + 0.75 * Math.abs(Math.sin(ff.phase));
+                        ctx.save();
+                        ctx.fillStyle = `rgba(190, 242, 100, ${glow.toFixed(2)})`;
+                        ctx.shadowColor = '#bef264';
+                        ctx.shadowBlur = 11;
+                        ctx.beginPath();
+                        ctx.arc(ff.x, ff.y, 2.3, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                // Shiu i lehtë
+                if (state.isRaining && rainDrops.length > 0) {
+                    ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+                    ctx.lineWidth = 1.15;
+                    ctx.beginPath();
+                    for (let i = 0; i < rainDrops.length; i++) {
+                        const r = rainDrops[i];
+                        ctx.moveTo(r.x, r.y);
+                        ctx.lineTo(r.x + r.vx * 0.025, r.y + r.len);
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            // Vizatim ndihmës i gjethes me damar qendror
+            function drawBotanicalLeaf(x, y, length, width, angle, fillGrad, strokeColor) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(angle);
+
+                ctx.fillStyle = fillGrad;
+                ctx.strokeStyle = strokeColor || '#14532d';
+                ctx.lineWidth = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.bezierCurveTo(length * 0.35, -width, length * 0.78, -width * 0.72, length, 0);
+                ctx.bezierCurveTo(length * 0.78, width * 0.72, length * 0.35, width, 0, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(220, 252, 231, 0.35)';
+                ctx.lineWidth = 0.7;
+                ctx.beginPath();
+                ctx.moveTo(2, 0);
+                ctx.quadraticCurveTo(length * 0.5, -width * 0.08, length * 0.86, 0);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            // Pamja origjinale e zambakëve Lily (mbetet e paprekur)
+            function drawUntouchedLily(pal) {
+                const lilyPetals = 6;
+                for (let p = 0; p < lilyPetals; p++) {
+                    const ang = (Math.PI * 2 * p) / lilyPetals - Math.PI / 2;
+                    ctx.save();
+                    ctx.rotate(ang);
+
+                    ctx.fillStyle = p % 2 === 0 ? pal.main : pal.light;
+                    ctx.strokeStyle = pal.dark;
+                    ctx.lineWidth = 0.9;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.quadraticCurveTo(7.5, -9, 0, -19);
+                    ctx.quadraticCurveTo(-7.5, -9, 0, 0);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = pal.speck || '#831843';
+                    ctx.beginPath();
+                    ctx.arc(-1.6, -7.5, 0.9, 0, Math.PI * 2);
+                    ctx.arc(1.7, -9.5, 0.9, 0, Math.PI * 2);
+                    ctx.arc(-0.8, -11.5, 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+
+                ctx.strokeStyle = '#84cc16';
+                ctx.lineWidth = 1.2;
+                for (let s = 0; s < 3; s++) {
+                    const sAng = -Math.PI / 2 + (s - 1) * 0.45;
+                    const sx = Math.cos(sAng) * 7.5;
+                    const sy = Math.sin(sAng) * 7.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(sx, sy);
+                    ctx.stroke();
+
+                    ctx.fillStyle = pal.stamen || '#facc15';
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 2.1, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawRealisticTulip(pal, sway) {
+                const backGrad = ctx.createLinearGradient(0, -24, 0, 2);
+                backGrad.addColorStop(0, pal.dark);
+                backGrad.addColorStop(1, pal.main);
+                ctx.fillStyle = backGrad;
+                ctx.strokeStyle = pal.dark;
+                ctx.lineWidth = 0.9;
+
+                ctx.beginPath();
+                ctx.moveTo(-6, -2);
+                ctx.bezierCurveTo(-11, -13, -7, -23, 0, -24);
+                ctx.bezierCurveTo(7, -23, 11, -13, 6, -2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                const leftGrad = ctx.createLinearGradient(-13, -22, 2, 2);
+                leftGrad.addColorStop(0, pal.light);
+                leftGrad.addColorStop(0.55, pal.mid || pal.main);
+                leftGrad.addColorStop(1, pal.dark);
+                ctx.fillStyle = leftGrad;
+                ctx.beginPath();
+                ctx.moveTo(-2, 1);
+                ctx.bezierCurveTo(-14, -6, -15, -19, -6, -23);
+                ctx.bezierCurveTo(-1, -17, 1, -7, -2, 1);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                const rightGrad = ctx.createLinearGradient(2, -22, 14, 2);
+                rightGrad.addColorStop(0, pal.light);
+                rightGrad.addColorStop(0.55, pal.mid || pal.main);
+                rightGrad.addColorStop(1, pal.dark);
+                ctx.fillStyle = rightGrad;
+                ctx.beginPath();
+                ctx.moveTo(2, 1);
+                ctx.bezierCurveTo(14, -6, 15, -19, 6, -23);
+                ctx.bezierCurveTo(1, -17, -1, -7, 2, 1);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                const centerGrad = ctx.createLinearGradient(0, -22, 0, 2);
+                centerGrad.addColorStop(0, pal.light);
+                centerGrad.addColorStop(0.7, pal.main);
+                centerGrad.addColorStop(1, pal.baseTint || pal.dark);
+                ctx.fillStyle = centerGrad;
+                ctx.beginPath();
+                ctx.moveTo(-7.5, 0);
+                ctx.bezierCurveTo(-9, -11, -5, -21, 0, -22);
+                ctx.bezierCurveTo(5, -21, 9, -11, 7.5, 0);
+                ctx.bezierCurveTo(3, 3.5, -3, 3.5, -7.5, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(0, -1);
+                ctx.quadraticCurveTo(sway * 0.08, -11, 0, -19);
+                ctx.stroke();
+            }
+
+            function drawRealisticSunflower(pal, seed) {
+                const outerPetals = 18;
+                for (let p = 0; p < outerPetals; p++) {
+                    const jitterAng = Math.sin(seed + p * 2.1) * 0.04;
+                    const ang = (Math.PI * 2 * p) / outerPetals + jitterAng;
+                    const len = 14 + ((p * 7 + Math.floor(seed)) % 4) * 1.1;
+
+                    ctx.save();
+                    ctx.rotate(ang);
+                    const pGrad = ctx.createLinearGradient(0, 0, 0, -len);
+                    pGrad.addColorStop(0, pal.dark);
+                    pGrad.addColorStop(0.45, pal.main);
+                    pGrad.addColorStop(1, pal.light);
+
+                    ctx.fillStyle = pGrad;
+                    ctx.strokeStyle = pal.dark;
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -4);
+                    ctx.bezierCurveTo(-4.6, -len * 0.45, -3.2, -len * 0.88, 0, -len);
+                    ctx.bezierCurveTo(3.2, -len * 0.88, 4.6, -len * 0.45, 0, -4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(161, 98, 7, 0.28)';
+                    ctx.lineWidth = 0.6;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -5);
+                    ctx.lineTo(0, -len * 0.82);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.fillStyle = pal.ring || '#713f12';
+                ctx.beginPath();
+                ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                const diskGrad = ctx.createRadialGradient(-2, -2, 1.5, 0, 0, 9.2);
+                diskGrad.addColorStop(0, '#5c2c12');
+                diskGrad.addColorStop(0.7, pal.center || '#3f1d0b');
+                diskGrad.addColorStop(1, '#240f05');
+                ctx.fillStyle = diskGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.38)';
+                const goldenAngle = 2.39996;
+                for (let s = 1; s <= 24; s++) {
+                    const r = Math.sqrt(s / 25) * 7.8;
+                    const theta = s * goldenAngle + seed;
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(theta) * r, Math.sin(theta) * r, 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawRealisticDaisy(pal, seed) {
+                const rayCount = 15;
+                for (let p = 0; p < rayCount; p++) {
+                    const ang = (Math.PI * 2 * p) / rayCount + Math.cos(seed + p) * 0.03;
+                    const len = 11.5 + (p % 3) * 0.9;
+                    ctx.save();
+                    ctx.rotate(ang);
+
+                    const rayGrad = ctx.createLinearGradient(0, -2, 0, -len);
+                    rayGrad.addColorStop(0, pal.dark);
+                    rayGrad.addColorStop(0.35, pal.light);
+                    rayGrad.addColorStop(1, pal.main);
+
+                    ctx.fillStyle = rayGrad;
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(-2.2, -3);
+                    ctx.bezierCurveTo(-3.4, -len * 0.55, -2.5, -len * 0.92, -0.7, -len);
+                    ctx.lineTo(0, -len + 1.1);
+                    ctx.lineTo(0.7, -len);
+                    ctx.bezierCurveTo(2.5, -len * 0.92, 3.4, -len * 0.55, 2.2, -3);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                const btnGrad = ctx.createRadialGradient(-1.5, -1.5, 0.8, 0, 0, 6.2);
+                btnGrad.addColorStop(0, '#fef08a');
+                btnGrad.addColorStop(0.65, pal.center || '#eab308');
+                btnGrad.addColorStop(1, pal.centerDark || '#a16207');
+                ctx.fillStyle = btnGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
+                for (let d = 0; d < 10; d++) {
+                    const a = (Math.PI * 2 * d) / 10 + seed;
+                    const rad = d % 2 === 0 ? 2.4 : 4.2;
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, 0.65, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawRealisticRose(pal) {
+                const pMain = pal ? pal.main : '#e11d48';
+                const pLight = pal ? pal.light : '#fda4af';
+                const pDark = pal ? pal.dark : '#881337';
+
+                ctx.fillStyle = '#15803d';
+                for (let k = 0; k < 5; k++) {
+                    const a = (Math.PI * 2 * k) / 5 + 0.3;
+                    ctx.save();
+                    ctx.rotate(a);
+                    ctx.beginPath();
+                    ctx.moveTo(0, 2);
+                    ctx.lineTo(-2.5, 9);
+                    ctx.lineTo(0, 7);
+                    ctx.lineTo(2.5, 9);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                const outerCount = 7;
+                for (let i = 0; i < outerCount; i++) {
+                    const ang = (Math.PI * 2 * i) / outerCount;
+                    ctx.save();
+                    ctx.rotate(ang);
+                    const grad = ctx.createLinearGradient(0, -13, 0, 6);
+                    grad.addColorStop(0, pLight);
+                    grad.addColorStop(0.5, pMain);
+                    grad.addColorStop(1, pDark);
+
+                    ctx.fillStyle = grad;
+                    ctx.strokeStyle = pDark;
+                    ctx.lineWidth = 0.7;
+                    ctx.beginPath();
+                    ctx.moveTo(-6.5, 1);
+                    ctx.bezierCurveTo(-11, -6, -8, -14, 0, -13.5);
+                    ctx.bezierCurveTo(8, -14, 11, -6, 6.5, 1);
+                    ctx.bezierCurveTo(3, 5, -3, 5, -6.5, 1);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                const midCount = 5;
+                for (let j = 0; j < midCount; j++) {
+                    const ang = (Math.PI * 2 * j) / midCount + 0.32;
+                    ctx.save();
+                    ctx.rotate(ang);
+                    ctx.fillStyle = pMain;
+                    ctx.strokeStyle = pDark;
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.arc(0, -4.5, 6.2, Math.PI * 0.15, Math.PI * 0.85, false);
+                    ctx.quadraticCurveTo(0, -11, -5.8, -1.8);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.strokeStyle = '#ffe4e6';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(0, -1.5, 3.8, 0.2, Math.PI * 1.65);
+                ctx.stroke();
+
+                ctx.fillStyle = pDark;
+                ctx.beginPath();
+                ctx.arc(0.5, -1.5, 2.1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            function drawRealisticLavender(pal, seed) {
+                const spikeGrad = ctx.createLinearGradient(0, -30, 0, 2);
+                spikeGrad.addColorStop(0, pal.light);
+                spikeGrad.addColorStop(0.5, pal.main);
+                spikeGrad.addColorStop(1, pal.dark);
+
+                const tiers = [
+                    { y: -27, spread: 3.2, count: 2, r: 2.3 },
+                    { y: -22.5, spread: 4.8, count: 3, r: 2.7 },
+                    { y: -17.5, spread: 5.5, count: 3, r: 2.9 },
+                    { y: -12.5, spread: 5.2, count: 3, r: 2.8 },
+                    { y: -7.5, spread: 4.4, count: 2, r: 2.6 }
+                ];
+
+                for (let t = 0; t < tiers.length; t++) {
+                    const tier = tiers[t];
+                    for (let c = 0; c < tier.count; c++) {
+                        const frac = tier.count === 1 ? 0 : (c / (tier.count - 1)) * 2 - 1;
+                        const fx = frac * tier.spread + Math.sin(seed + t + c) * 0.5;
+                        const fy = tier.y + Math.abs(frac) * 1.4;
+
+                        ctx.fillStyle = (t + c) % 2 === 0 ? pal.main : pal.light;
+                        ctx.strokeStyle = pal.dark;
+                        ctx.lineWidth = 0.55;
+                        ctx.beginPath();
+                        ctx.ellipse(fx, fy, tier.r * 1.15, tier.r * 0.85, frac * 0.4, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.fillStyle = spikeGrad;
+                ctx.beginPath();
+                ctx.ellipse(0, -30.5, 2.1, 3.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            function drawRealisticCherryBlossom(pal) {
+                const petals = 5;
+                for (let p = 0; p < petals; p++) {
+                    const ang = (Math.PI * 2 * p) / petals - Math.PI / 2;
+                    ctx.save();
+                    ctx.rotate(ang);
+
+                    const grad = ctx.createRadialGradient(0, -4, 1, 0, -9, 11);
+                    grad.addColorStop(0, pal.light);
+                    grad.addColorStop(0.65, pal.main);
+                    grad.addColorStop(1, pal.dark);
+
+                    ctx.fillStyle = grad;
+                    ctx.strokeStyle = pal.dark;
+                    ctx.lineWidth = 0.7;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -1);
+                    ctx.bezierCurveTo(-6.8, -5.5, -7.5, -13.5, -1.1, -15.2);
+                    ctx.lineTo(0, -13.4);
+                    ctx.lineTo(1.1, -15.2);
+                    ctx.bezierCurveTo(7.5, -13.5, 6.8, -5.5, 0, -1);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(219, 39, 119, 0.35)';
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -2);
+                    ctx.lineTo(0, -11.5);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                const stamenCount = 9;
+                for (let s = 0; s < stamenCount; s++) {
+                    const sa = (Math.PI * 2 * s) / stamenCount;
+                    const len = 3.8 + (s % 2) * 1.4;
+                    const sx = Math.cos(sa) * len;
+                    const sy = Math.sin(sa) * len;
+
+                    ctx.strokeStyle = pal.center || '#db2777';
+                    ctx.lineWidth = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(sx, sy);
+                    ctx.stroke();
+
+                    ctx.fillStyle = pal.anther || '#facc15';
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, 1.35, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            function drawFlower(f) {
+                const sway = Math.sin(f.swayPhase) * (3.2 + state.windStrength * 4.5) * f.scale;
+                const h = f.stemHeight * f.scale;
+                const topX = f.x + sway;
+                const topY = f.y - h;
+                const isLily = isLilyType(f.type);
+                const isTulip = f.type === 'tulip' || f.type === 'tulip_white' || f.type === 'tulip_blue';
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+                ctx.beginPath();
+                ctx.ellipse(f.x, f.y + 1.5, 11 * f.scale, 3.2 * f.scale, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const stemGrad = ctx.createLinearGradient(f.x, f.y, topX, topY);
+                if (f.type === 'lavender') {
+                    stemGrad.addColorStop(0, '#4d7c56');
+                    stemGrad.addColorStop(1, '#7e9e82');
+                } else {
+                    stemGrad.addColorStop(0, '#14532d');
+                    stemGrad.addColorStop(0.6, '#16a34a');
+                    stemGrad.addColorStop(1, '#4ade80');
+                }
+
+                // Kërcell më i hollë për kopsht më të gjerë
+                ctx.strokeStyle = stemGrad;
+                ctx.lineWidth = Math.max(1.3, (f.type === 'sunflower' ? 3.2 : f.type === 'lavender' ? 1.7 : 2.3) * f.scale);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(f.x, f.y);
+                ctx.quadraticCurveTo(f.x + sway * 0.35, f.y - h * 0.55, topX, topY);
+                ctx.stroke();
+
+                const leafGrad = ctx.createLinearGradient(0, 0, 16 * f.scale, -10 * f.scale);
+                leafGrad.addColorStop(0, '#15803d');
+                leafGrad.addColorStop(1, '#4ade80');
+
+                if (isTulip) {
+                    drawBotanicalLeaf(
+                        f.x,
+                        f.y - 2 * f.scale,
+                        28 * f.scale,
+                        5.2 * f.scale,
+                        -0.75 + sway * 0.015,
+                        leafGrad,
+                        '#14532d'
+                    );
+                    drawBotanicalLeaf(
+                        f.x,
+                        f.y - 4 * f.scale,
+                        25 * f.scale,
+                        4.8 * f.scale,
+                        -2.35 + sway * 0.015,
+                        leafGrad,
+                        '#14532d'
+                    );
+                } else if (f.type === 'lavender') {
+                    const lavLeafGrad = '#6b8e6e';
+                    drawBotanicalLeaf(f.x, f.y, 18 * f.scale, 2.2 * f.scale, -0.6, lavLeafGrad, '#3f6246');
+                    drawBotanicalLeaf(f.x, f.y, 16 * f.scale, 2.1 * f.scale, -2.5, lavLeafGrad, '#3f6246');
+                } else {
+                    drawBotanicalLeaf(
+                        f.x + sway * 0.22,
+                        f.y - h * 0.42,
+                        15 * f.scale,
+                        4.5 * f.scale,
+                        -0.55,
+                        leafGrad,
+                        '#14532d'
+                    );
+                    drawBotanicalLeaf(
+                        f.x + sway * 0.32,
+                        f.y - h * 0.58,
+                        14 * f.scale,
+                        4.2 * f.scale,
+                        -2.55,
+                        leafGrad,
+                        '#14532d'
+                    );
+                }
+
+                ctx.save();
+                ctx.translate(topX, topY);
+                ctx.scale(f.scale, f.scale);
+
+                if (f.wateredBoost > 0) {
+                    ctx.shadowColor = '#7dd3fc';
+                    ctx.shadowBlur = 11 * f.wateredBoost;
+                }
+
+                const pal = f.palette;
+                if (isLily) {
+                    drawUntouchedLily(pal);
+                } else if (isTulip) {
+                    drawRealisticTulip(pal, sway);
+                } else if (f.type === 'sunflower') {
+                    drawRealisticSunflower(pal, f.seed || 0);
+                } else if (f.type === 'daisy') {
+                    drawRealisticDaisy(pal, f.seed || 0);
+                } else if (f.type === 'rose') {
+                    drawRealisticRose(pal);
+                } else if (f.type === 'lavender') {
+                    drawRealisticLavender(pal, f.seed || 0);
+                } else if (f.type === 'cherry') {
+                    drawRealisticCherryBlossom(pal);
+                }
+
+                ctx.restore();
+            }
+
+            function drawButterfly(b) {
+                const flap = Math.max(0.25, Math.abs(Math.sin(b.wingPhase)));
+                ctx.save();
+                ctx.translate(b.x, b.y);
+
+                ctx.fillStyle = b.color.wing;
+                ctx.strokeStyle = b.color.edge;
+                ctx.lineWidth = 1.1;
+
+                ctx.beginPath();
+                ctx.ellipse(-5.5 * flap, -2.8, 6 * flap, 4.4, -0.3, 0, Math.PI * 2);
+                ctx.ellipse(-4.5 * flap, 2.8, 4.8 * flap, 3.5, 0.3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.ellipse(5.5 * flap, -2.8, 6 * flap, 4.4, 0.3, 0, Math.PI * 2);
+                ctx.ellipse(4.5 * flap, 2.8, 4.8 * flap, 3.5, -0.3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 1.6, 5.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function drawBee(bee) {
+                const wingFlap = Math.sin(bee.wobblePhase * 1.4) * 3;
+                ctx.save();
+                ctx.translate(bee.x, bee.y);
+                if (Math.cos(bee.angle) < 0) ctx.scale(-1, 1);
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+                ctx.beginPath();
+                ctx.ellipse(0, -5.5 + wingFlap * 0.25, 4.5, 2.5, -0.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 5.8, 4.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(-2.6, -3.7, 2, 7.4);
+                ctx.fillRect(1.3, -3.5, 2, 7);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(4, -0.9, 1.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function drawLadybug(lb) {
+                ctx.save();
+                ctx.translate(lb.x, lb.y);
+                const angle = Math.atan2(lb.vy, lb.vx);
+                ctx.rotate(angle);
+
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 4.8, 3.9, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#111827';
+                ctx.beginPath();
+                ctx.arc(3.6, 0, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#111827';
+                ctx.lineWidth = 0.9;
+                ctx.beginPath();
+                ctx.moveTo(-4.2, 0);
+                ctx.lineTo(2.5, 0);
+                ctx.stroke();
+
+                ctx.fillStyle = '#111827';
+                ctx.beginPath();
+                ctx.arc(-1.3, -1.7, 0.95, 0, Math.PI * 2);
+                ctx.arc(-1.3, 1.7, 0.95, 0, Math.PI * 2);
+                ctx.arc(0.9, -1.9, 0.9, 0, Math.PI * 2);
+                ctx.arc(0.9, 1.9, 0.9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            function drawBird(bird) {
+                ctx.save();
+                ctx.translate(bird.x, bird.y);
+                ctx.scale(bird.dir * bird.scale, bird.scale);
+
+                ctx.fillStyle = bird.color.wing;
+                ctx.beginPath();
+                ctx.moveTo(-7, 0);
+                ctx.lineTo(-14, -4);
+                ctx.lineTo(-12, 2);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = bird.color.body;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 9.5, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = bird.color.belly;
+                ctx.beginPath();
+                ctx.ellipse(2, 2.5, 6, 3.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = bird.color.beak;
+                ctx.beginPath();
+                ctx.moveTo(8.5, -2);
+                ctx.lineTo(14, 0.5);
+                ctx.lineTo(8.5, 3);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(5, -2, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                const wingAngle = bird.state === 'flying'
+                    ? Math.sin(bird.wingPhase) * 0.85
+                    : Math.sin(bird.wingPhase) * 0.12;
+                ctx.save();
+                ctx.translate(-1, -1);
+                ctx.rotate(wingAngle);
+                ctx.fillStyle = bird.color.wing;
+                ctx.beginPath();
+                ctx.ellipse(-2, -3, 6.5, 3.2, -0.35, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                ctx.restore();
+            }
+
+            // =========================================================================
+            // 7. NDËRVEPRIMI DHE BUTONAT E KONTROLLIT
+            // =========================================================================
+            function getPointerPos(evt) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    x: evt.clientX - rect.left,
+                    y: evt.clientY - rect.top
+                };
+            }
+
+            function handleCanvasPointerDown(evt) {
+                const pos = getPointerPos(evt);
+                state.isPointerDown = true;
+                state.pointerX = pos.x;
+                state.pointerY = pos.y;
+
+                if (state.soundEnabled) {
+                    soundEngine.ensureContext();
+                }
+
+                for (let i = birds.length - 1; i >= 0; i--) {
+                    const b = birds[i];
+                    if (Math.hypot(b.x - pos.x, b.y - pos.y) <= 24) {
+                        b.state = 'flying';
+                        b.perchTimer = 0;
+                        b.vy = -85;
+                        b.vx = b.dir * 115;
+                        spawnMusicNote(b.x, b.y);
+                        spawnSparkles(b.x, b.y, 6, '#fef08a');
+                        if (state.soundEnabled) soundEngine.playBirdChirp();
+                        return;
+                    }
+                }
+
+                if (state.wateringMode) {
+                    spawnWaterDrop(pos.x, pos.y);
+                    applyWaterNear(pos.x, pos.y, 64);
+                    return;
+                }
+
+                const minGround = state.horizonY + 12;
+                if (pos.y >= minGround) {
+                    const planted = createFlower(pos.x, pos.y, state.selectedFlower);
+                    if (planted) {
+                        state.lastDragPlantTime = performance.now();
+                        if (state.soundEnabled) soundEngine.playPlantPop();
+                    }
+                } else {
+                    showToast('Mbillni lulet mbi lëndinën e gjelbër! 🌱');
+                }
+            }
+
+            function handleCanvasPointerMove(evt) {
+                const pos = getPointerPos(evt);
+                state.pointerX = pos.x;
+                state.pointerY = pos.y;
+
+                if (!state.isPointerDown) return;
+
+                if (state.wateringMode) {
+                    const now = performance.now();
+                    if (now - state.lastWaterTime > 45) {
+                        state.lastWaterTime = now;
+                        spawnWaterDrop(pos.x, pos.y);
+                        applyWaterNear(pos.x, pos.y, 64);
+                    }
+                    return;
+                }
+
+                const now = performance.now();
+                if (now - state.lastDragPlantTime > 95 && pos.y >= state.horizonY + 14) {
+                    const planted = createFlower(pos.x, pos.y, state.selectedFlower);
+                    if (planted) {
+                        state.lastDragPlantTime = now;
+                        if (state.soundEnabled) soundEngine.playPlantPop();
+                    }
+                }
+            }
+
+            function handleCanvasPointerUp() {
+                state.isPointerDown = false;
+            }
+
+            function handleCanvasPointerLeave() {
+                state.isPointerDown = false;
+                state.pointerX = -9999;
+                state.pointerY = -9999;
+            }
+
+            function bindUIEvents() {
+                canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+                canvas.addEventListener('pointermove', handleCanvasPointerMove);
+                window.addEventListener('pointerup', handleCanvasPointerUp);
+                canvas.addEventListener('pointerleave', handleCanvasPointerLeave);
+
+                const todButtons = document.querySelectorAll('.tod-btn');
+                todButtons.forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const tod = btn.getAttribute('data-tod');
+                        if (!tod) return;
+                        state.timeOfDay = tod;
+                        todButtons.forEach((b) => b.classList.toggle('active', b === btn));
+                        const labels = {
+                            morning: 'Mëngjes i freskët 🌅',
+                            day: 'Ditë me diell ☀️',
+                            sunset: 'Perëndim i ngrohtë 🌇',
+                            night: 'Natë me yje dhe xixëllonja 🌙'
+                        };
+                        showToast(labels[tod] || 'Koha u ndryshua');
+                    });
+                });
+
+                const flowerButtons = document.querySelectorAll('.flower-btn');
+                flowerButtons.forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const fType = btn.getAttribute('data-flower');
+                        if (!fType) return;
+                        state.selectedFlower = fType;
+                        state.wateringMode = false;
+                        waterBtn.classList.remove('active');
+                        canvas.classList.remove('watering-mode');
+                        flowerButtons.forEach((b) => b.classList.toggle('active', b === btn));
+                        showToast(`Zgjodhët: ${FLOWER_NAMES_SQ[fType] || fType}`);
+                    });
+                });
+
+                waterBtn.addEventListener('click', () => {
+                    state.wateringMode = !state.wateringMode;
+                    waterBtn.classList.toggle('active', state.wateringMode);
+                    canvas.classList.toggle('watering-mode', state.wateringMode);
+                    showToast(state.wateringMode
+                        ? 'Ujitësja u aktivizua! Rrëshqisni mbi lule 🚿'
+                        : 'Ujitësja u çaktivizua');
+                });
+
+                addBirdsBtn.addEventListener('click', () => {
+                    addBirdFlock(4);
+                    if (state.soundEnabled) soundEngine.playBirdChirp();
+                });
+
+                autoPlantBtn.addEventListener('click', () => {
+                    state.autoPlant = !state.autoPlant;
+                    autoPlantBtn.classList.toggle('active', state.autoPlant);
+                    showToast(state.autoPlant ? 'Auto-Mbjellja u ndez 🌱' : 'Auto-Mbjellja u ndal');
+                });
+
+                rainBtn.addEventListener('click', () => {
+                    state.isRaining = !state.isRaining;
+                    rainBtn.classList.toggle('active', state.isRaining);
+                    showToast(state.isRaining ? 'Filloi shiu i lehtë 🌧️' : 'Shiu pushoi');
+                });
+
+                windSlider.addEventListener('input', () => {
+                    const val = parseFloat(windSlider.value);
+                    state.windStrength = Number.isFinite(val) ? val : 1.0;
+                    updateWindLabel(state.windStrength);
+                });
+
+                soundBtn.addEventListener('click', () => {
+                    const nextState = !state.soundEnabled;
+                    soundEngine.setEnabled(nextState);
+                    soundBtn.classList.toggle('active', state.soundEnabled);
+                    soundBtn.innerHTML = state.soundEnabled
+                        ? '<span>🔊</span><span>Tinguj</span>'
+                        : '<span>🔇</span><span>Tinguj</span>';
+                    showToast(state.soundEnabled ? 'Tingujt e natyrës u ndezën 🔊' : 'Tingujt u fikën 🔇');
+                });
+
+                savePhotoBtn.addEventListener('click', () => {
+                    try {
+                        drawScene();
+                        const dataUrl = canvas.toDataURL('image/png');
+                        const link = document.createElement('a');
+                        link.download = `kopshti-im-me-lule-${Date.now()}.png`;
+                        link.href = dataUrl;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        showToast('Fotografia e kopshtit u ruajt! 📸');
+                    } catch (err) {
+                        showToast('Nuk u arrit të ruhet fotografia.');
+                    }
+                });
+
+                clearBtn.addEventListener('click', () => {
+                    flowers.length = 0;
+                    musicNotes.length = 0;
+                    sparkles.length = 0;
+                    waterDrops.length = 0;
+                    updateCounters();
+                    showToast('Kopshti u pastrua! Klikoni për të mbjellë lule të reja 🧹');
+                });
+
+                window.addEventListener('resize', resizeCanvas);
+            }
+
+            // =========================================================================
+            // 8. UNAZA E ANIMACIONIT DHE INICIALIZIMI
+            // =========================================================================
+            let lastFrameTime = 0;
+
+            function loop(timestamp) {
+                if (!lastFrameTime) lastFrameTime = timestamp;
+                const rawDt = (timestamp - lastFrameTime) / 1000;
+                lastFrameTime = timestamp;
+                const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+                try {
+                    updateSimulation(dt);
+                    drawScene();
+                } catch (err) {
+                    console.error('Gabim gjatë animacionit:', err);
+                }
+
+                window.requestAnimationFrame(loop);
+            }
+
+            function init() {
+                updateWindLabel(state.windStrength);
+                resizeCanvas();
+                seedInitialGarden();
+                bindUIEvents();
+                window.requestAnimationFrame(loop);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>
